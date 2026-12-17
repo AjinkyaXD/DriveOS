@@ -163,7 +163,8 @@ class TrackingRepository(
             speed = r.speedKmh
             raw = r.rawKmh
             // Course over ground is unreliable when (almost) stationary: only update while moving.
-            if (r.rawKmh >= 5f && fix.bearingDeg != null) bearing = fix.bearingDeg
+            // GPS course-over-ground is meaningful only while moving; do not display a stale direction at a stop.
+            bearing = if (r.rawKmh >= 5f) fix.bearingDeg else null
             if (rideActive && r.deltaMetres > 0.0) {
                 val km = r.deltaMetres / 1000.0
                 odometerKm += km; tripKm += km; fuelKm += km; dirty = true

@@ -47,10 +47,14 @@ data class DashboardSettings(
     /** null = follow system brightness; otherwise 0.05..1.0 window brightness. */
     val brightnessOverride: Float? = null,
     val accent: AccentKey = AccentKey.CYAN,
-    /** Fixed app orientation: LANDSCAPE or PORTRAIT. Fuel screen always overrides to portrait. */
-    val orientation: String = "LANDSCAPE",
+    /** Fixed app orientation: LANDSCAPE_LEFT, LANDSCAPE_RIGHT or PORTRAIT. Fuel screen always overrides to portrait. */
+    val orientation: String = "LANDSCAPE_LEFT",
     /** Persisted Storage Access Framework tree URIs, separated by newlines. Empty means all indexed music. */
     val musicFolderUris: String = "",
+    /** Touch gestures are interpreted only on the RIDE dashboard surface. */
+    val touchGesturesEnabled: Boolean = true,
+    /** Proximity-based palm gestures are interpreted only while RIDE is visible. */
+    val airGesturesEnabled: Boolean = true,
 ) {
     /** Configured efficiency assumption. Derived from range and capacity; capacity is NOT derived from range. */
     val efficiencyKmPerLitre: Double

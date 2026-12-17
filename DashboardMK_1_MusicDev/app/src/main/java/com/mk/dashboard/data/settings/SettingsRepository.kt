@@ -55,6 +55,8 @@ class SettingsRepository(private val context: Context) {
         val accent = stringPreferencesKey("accent")
         val orientation = stringPreferencesKey("display_orientation")
         val musicFolders = stringPreferencesKey("music_folder_uris")
+        val touchGestures = booleanPreferencesKey("touch_gestures_enabled")
+        val airGestures = booleanPreferencesKey("air_gestures_enabled")
     }
 
     private fun Preferences.toSettings(): DashboardSettings {
@@ -83,8 +85,17 @@ class SettingsRepository(private val context: Context) {
                 brightnessOverride = this[K.brightness],
                 accent = this[K.accent]?.let { name -> AccentKey.entries.firstOrNull { it.name == name } }
                     ?: d.accent,
-                orientation = this[K.orientation]?.takeIf { it == "LANDSCAPE" || it == "PORTRAIT" } ?: d.orientation,
+                orientation = this[K.orientation]?.let { value ->
+                    when (value) {
+                        "PORTRAIT" -> "PORTRAIT"
+                        "LANDSCAPE_RIGHT" -> "LANDSCAPE_RIGHT"
+                        "LANDSCAPE", "LANDSCAPE_LEFT" -> "LANDSCAPE_LEFT"
+                        else -> d.orientation
+                    }
+                } ?: d.orientation,
                 musicFolderUris = this[K.musicFolders] ?: d.musicFolderUris,
+                touchGesturesEnabled = this[K.touchGestures] ?: d.touchGesturesEnabled,
+                airGesturesEnabled = this[K.airGestures] ?: d.airGesturesEnabled,
             )
         )
     }
@@ -115,7 +126,13 @@ class SettingsRepository(private val context: Context) {
         val b = s.brightnessOverride
         if (b != null) this[K.brightness] = b else remove(K.brightness)
         this[K.accent] = s.accent.name
-        this[K.orientation] = if (s.orientation == "PORTRAIT") "PORTRAIT" else "LANDSCAPE"
+        this[K.orientation] = when (s.orientation) {
+            "PORTRAIT" -> "PORTRAIT"
+            "LANDSCAPE_RIGHT" -> "LANDSCAPE_RIGHT"
+            else -> "LANDSCAPE_LEFT"
+        }
         this[K.musicFolders] = s.musicFolderUris
+        this[K.touchGestures] = s.touchGesturesEnabled
+        this[K.airGestures] = s.airGesturesEnabled
     }
 }

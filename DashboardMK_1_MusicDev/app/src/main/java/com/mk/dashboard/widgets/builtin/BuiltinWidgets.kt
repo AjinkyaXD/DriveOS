@@ -63,6 +63,11 @@ object BuiltinWidgets {
             content = { HeadingWidget(it) }
         ))
         WidgetRegistry.register(WidgetDescriptor(
+            "compass", "Compass", d,
+            defaultSize = WidgetSize(5, 5), minSize = WidgetSize(3, 3),
+            content = { CompassWidget(it) }
+        ))
+        WidgetRegistry.register(WidgetDescriptor(
             WidgetTypes.BATTERY, "Phone battery", d,
             defaultSize = WidgetSize(7, 1), minSize = WidgetSize(3, 1),
             content = { BatteryWidget(it) }

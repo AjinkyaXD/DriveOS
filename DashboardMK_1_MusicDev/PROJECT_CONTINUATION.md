@@ -31,3 +31,28 @@
 
 ## Verification limitation
 No Android SDK or Gradle build environment is available in the authoring sandbox. XML validation and Kotlin parser-level syntax checks were performed, but a real Android Gradle build and device tests must still be completed in Android Studio.
+
+
+## Step 6 — Sensor extras (0.8.0-sensors)
+- Added a Compass dashboard widget using Android TYPE_ROTATION_VECTOR; it does not depend on GPS movement. It reports device heading and may be affected by magnetic interference.
+- Added fixed Landscape left, Landscape right, and Portrait options. Fuel remains portrait-only. Existing stored `LANDSCAPE` values are interpreted as Landscape left; no Room migration.
+- Other sensor widgets and gesture controls are intentionally deferred to Step 6.1 / Step 7.
+- Validation limitation: this environment has no Android SDK/Gradle installation, so Android Studio sync/build and on-device compass/orientation checks are required.
+
+## Step 6.1 — Gesture controls and GPS heading (0.9.0-gestures)
+
+- Version bumped to `versionCode 4`, `versionName 0.9.0-gestures`; application ID unchanged (`com.mk.dashboardmk1.musicdev`). Room remains unchanged (v2); no database migration.
+- Moved Display/orientation controls to the top of Settings so the orientation selector is immediately visible instead of being buried below the long settings list. Existing DataStore values and left/right/portrait selection retained; Fuel continues to force portrait in navigation.
+- Removed rotation-vector/magnetic sensor dependency from the compass widget. The saved `compass` widget ID remains valid and now renders GPS course-over-ground from the existing live heading field. Heading is cleared below 5 km/h so it does not misleadingly show a stale direction while stopped.
+- Added persisted DataStore toggles for touch gestures and proximity/palm gestures (both enabled by default; no Room change).
+- Touch gestures are installed only on the RIDE dashboard surface: swipe left/right = next/previous track; swipe up/down = volume up/down; double-tap = play/pause; long-press = previous track. They are disabled when the RIDE overlay is open and are attached at the parent surface so child widgets that consume their own touch input (library, buttons, sliders and controls) retain their interactions.
+- Added proximity-sensor Air Gestures while RIDE is started and its overlay is closed: short cover/uncover (80–649 ms) = play/pause; continuous cover (650 ms) = next track. No double-cover action. Listener unregisters when RIDE stops, the feature is disabled, or the overlay opens. A 900 ms cooldown reduces repeated triggers. No pocket-mode logic and no call control.
+- Gesture settings are visible in Settings and independently enable/disable touch and air gestures.
+- Call accept/reject remains future scope.
+
+### Verification status / known limitations
+- Source and manifest were inspected; Room schema and application ID are unchanged; version metadata and DataStore keys were checked statically.
+- This environment cannot run an Android Gradle build: the supplied project ZIP does not contain `gradlew` / `gradle-wrapper.jar`, and no system Gradle executable is installed. No Android SDK/device is available here. Therefore this update is **not build-verified or device-tested**.
+- Proximity gesture timings are initial values and must be tested on the target phone. If the proximity sensor reports only coarse near/far values or has unusual debounce behaviour, tune the 650 ms threshold and cooldown after a real-device test.
+- Touch gesture routing relies on Compose child controls consuming their pointer events; verify with the song library, sliders and all interactive widgets on device.
+- Orientation controls were moved to the top of Settings because the existing selector was already wired to DataStore and the navigation host, but runtime rotation and Fuel return behaviour still require device verification.

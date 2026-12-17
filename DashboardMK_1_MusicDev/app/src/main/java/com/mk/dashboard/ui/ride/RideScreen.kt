@@ -10,6 +10,12 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.WindowManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +26,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -55,9 +62,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -76,6 +85,7 @@ import com.mk.dashboard.ui.nav.Tab
 import com.mk.dashboard.ui.nav.TabBar
 import com.mk.dashboard.ui.theme.DashColors
 import com.mk.dashboard.ui.theme.LocalAccent
+import com.mk.dashboard.platform.music.MusicPlayback
 import java.util.Locale
 
 private fun hasFineLocation(ctx: Context) =
@@ -101,6 +111,8 @@ fun RideScreen(onNavigate: (Tab) -> Unit, onOpenRoute: (String) -> Unit, vm: Rid
     val layout by vm.layout.collectAsStateWithLifecycle()
     val profiles by vm.profiles.collectAsStateWithLifecycle()
     val demo by vm.demo.collectAsStateWithLifecycle()
+    val app = ctx.applicationContext as com.mk.dashboard.DashboardApp
+    val settings by app.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = com.mk.dashboard.data.settings.DashboardSettings())
     var overlay by remember { mutableStateOf(false) }
     var hasPerm by remember { mutableStateOf(hasFineLocation(ctx)) }
     var permBlocked by remember { mutableStateOf(false) }
@@ -113,6 +125,7 @@ fun RideScreen(onNavigate: (Tab) -> Unit, onOpenRoute: (String) -> Unit, vm: Rid
     fun requestPermissions() { if (permBlocked) openAppSettings(ctx) else launcher.launch(permissionsToRequest()) }
 
     RideSystemEffects(keepAwake = ui.keepAwake)
+    AirGestureSensor(enabled = settings.airGesturesEnabled && !overlay)
     BackHandler(enabled = overlay) { overlay = false }
 
     // GPS runs only while this screen is visible (or a ride is active, handled by the repository).
@@ -135,7 +148,32 @@ fun RideScreen(onNavigate: (Tab) -> Unit, onOpenRoute: (String) -> Unit, vm: Rid
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF0A1016), Color.Black)))
             .windowInsetsPadding(WindowInsets.displayCutout)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { overlay = !overlay }
+            // Keep tap/double-tap/long-press in one recognizer. Previously a separate
+            // detectTapGestures modifier consumed the first tap while waiting for a
+            // possible double tap, preventing the parent click from opening the overlay.
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { if (!overlay) overlay = true },
+                onDoubleClick = { if (!overlay && settings.touchGesturesEnabled) MusicPlayback.toggle() },
+                onLongClick = { if (!overlay && settings.touchGesturesEnabled) MusicPlayback.previous() },
+            )
+            .then(if (settings.touchGesturesEnabled && !overlay) Modifier
+                .pointerInput(settings.touchGesturesEnabled, overlay) {
+                    var totalX = 0f
+                    var totalY = 0f
+                    detectDragGestures(onDragStart = { totalX = 0f; totalY = 0f }, onDragEnd = {
+                        val dx = totalX; val dy = totalY
+                        if (kotlin.math.abs(dx) > 70f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
+                            if (dx < 0) MusicPlayback.next() else MusicPlayback.previous()
+                        } else if (kotlin.math.abs(dy) > 70f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.2f) {
+                            val state = MusicPlayback.state.value
+                            MusicPlayback.setVolume((state.volume + if (dy < 0) 0.08f else -0.08f).coerceIn(0f, 1f))
+                        }
+                    }, onDrag = { _, amount ->
+                        totalX += amount.x; totalY += amount.y
+                    })
+                } else Modifier)
     ) {
         DashboardHost(layout, ui)
 
@@ -188,6 +226,50 @@ private fun PermissionCard(blocked: Boolean, modifier: Modifier, onClick: () -> 
         Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = accent.base)) {
             Text(if (blocked) "Open app settings" else "Grant permission", color = Color.White)
         }
+    }
+}
+
+/** Palm gestures are listened for only while the RIDE composable is started. */
+@Composable
+private fun AirGestureSensor(enabled: Boolean) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(context, owner, enabled) {
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        val handler = Handler(Looper.getMainLooper())
+        var registered = false
+        var coveredAt = 0L
+        var longTriggered = false
+        var lastActionAt = 0L
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val covered = event.values.firstOrNull()?.let { it < (sensor?.maximumRange ?: 1f) } == true
+                if (covered && coveredAt == 0L) {
+                    coveredAt = now; longTriggered = false
+                    handler.postDelayed({
+                        if (coveredAt != 0L && !longTriggered) {
+                            longTriggered = true
+                            if (now - lastActionAt > 900L) { MusicPlayback.next(); lastActionAt = android.os.SystemClock.elapsedRealtime() }
+                        }
+                    }, 650L)
+                } else if (!covered && coveredAt != 0L) {
+                    val duration = now - coveredAt
+                    coveredAt = 0L
+                    if (!longTriggered && duration in 80L..649L && now - lastActionAt > 900L) {
+                        MusicPlayback.toggle(); lastActionAt = now
+                    }
+                }
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        fun register() { if (enabled && sensor != null && !registered) { registered = manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL) } }
+        fun unregister() { if (registered) { manager.unregisterListener(listener); registered = false }; coveredAt = 0L; handler.removeCallbacksAndMessages(null) }
+        val observer = LifecycleEventObserver { _, event -> when (event) { Lifecycle.Event.ON_START -> register(); Lifecycle.Event.ON_STOP -> unregister(); else -> Unit } }
+        owner.lifecycle.addObserver(observer)
+        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) register()
+        onDispose { owner.lifecycle.removeObserver(observer); unregister() }
     }
 }
 

@@ -59,6 +59,43 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
             style = MaterialTheme.typography.bodySmall, color = DashColors.TextSecondary
         )
 
+        SectionHeader("Display")
+        SettingsCard {
+            Text("Dashboard orientation", style = MaterialTheme.typography.titleMedium, color = DashColors.TextPrimary)
+            Text("Fixed orientation ignores the phone's auto-rotate setting. Fuel always opens in portrait.", style = MaterialTheme.typography.bodySmall, color = DashColors.TextSecondary)
+            ChipRow(listOf(
+                "Left landscape" to (s.orientation == "LANDSCAPE_LEFT" || s.orientation == "LANDSCAPE"),
+                "Right landscape" to (s.orientation == "LANDSCAPE_RIGHT"),
+                "Portrait" to (s.orientation == "PORTRAIT")
+            )) { i ->
+                vm.update { it.copy(orientation = listOf("LANDSCAPE_LEFT", "LANDSCAPE_RIGHT", "PORTRAIT")[i]) }
+            }
+            RowDivider()
+            ToggleRow("Keep screen awake", "Applies while the RIDE screen is open.", s.keepScreenAwake) { v ->
+                vm.update { it.copy(keepScreenAwake = v) }
+            }
+            RowDivider()
+            ToggleRow("Use system brightness", "Off lets you set a fixed brightness.", s.brightnessOverride == null) { sys ->
+                vm.update { it.copy(brightnessOverride = if (sys) null else 0.8f) }
+            }
+            s.brightnessOverride?.let { b ->
+                Slider(
+                    value = b, onValueChange = { v -> vm.update { it.copy(brightnessOverride = v) } },
+                    valueRange = 0.05f..1f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = LocalAccent.current.glow, activeTrackColor = LocalAccent.current.base
+                    )
+                )
+            }
+            RowDivider()
+            Text("Accent colour", style = MaterialTheme.typography.titleMedium, color = DashColors.TextPrimary,
+                modifier = Modifier.padding(top = 10.dp))
+            ChipRow(AccentKey.entries.map { it.toAccent().label to (it == s.accent) }) { i ->
+                vm.update { it.copy(accent = AccentKey.entries[i]) }
+            }
+        }
+
+
         SectionHeader("Fuel assumptions")
         SettingsCard {
             NumberRow(
@@ -187,36 +224,17 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
             InfoRow("Speed unit", "km/h", "Fixed for V1.")
         }
 
-        SectionHeader("Display")
+        SectionHeader("Gesture controls")
         SettingsCard {
-            Text("Dashboard orientation", style = MaterialTheme.typography.titleMedium, color = DashColors.TextPrimary)
-            Text("Fixed orientation ignores the phone's auto-rotate setting. Fuel always opens in portrait.", style = MaterialTheme.typography.bodySmall, color = DashColors.TextSecondary)
-            ChipRow(listOf("Landscape" to (s.orientation == "LANDSCAPE"), "Portrait" to (s.orientation == "PORTRAIT"))) { i ->
-                vm.update { it.copy(orientation = if (i == 0) "LANDSCAPE" else "PORTRAIT") }
+            ToggleRow("Touch gestures", "Swipe left/right for tracks, swipe up/down for volume, double-tap to play/pause. Available on RIDE only.", s.touchGesturesEnabled) { v ->
+                vm.update { it.copy(touchGesturesEnabled = v) }
             }
             RowDivider()
-            ToggleRow("Keep screen awake", "Applies while the RIDE screen is open.", s.keepScreenAwake) { v ->
-                vm.update { it.copy(keepScreenAwake = v) }
+            ToggleRow("Palm / air gestures", "Cover the proximity sensor briefly to play/pause; keep covered to skip to the next track. RIDE only.", s.airGesturesEnabled) { v ->
+                vm.update { it.copy(airGesturesEnabled = v) }
             }
             RowDivider()
-            ToggleRow("Use system brightness", "Off lets you set a fixed brightness.", s.brightnessOverride == null) { sys ->
-                vm.update { it.copy(brightnessOverride = if (sys) null else 0.8f) }
-            }
-            s.brightnessOverride?.let { b ->
-                Slider(
-                    value = b, onValueChange = { v -> vm.update { it.copy(brightnessOverride = v) } },
-                    valueRange = 0.05f..1f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = LocalAccent.current.glow, activeTrackColor = LocalAccent.current.base
-                    )
-                )
-            }
-            RowDivider()
-            Text("Accent colour", style = MaterialTheme.typography.titleMedium, color = DashColors.TextPrimary,
-                modifier = Modifier.padding(top = 10.dp))
-            ChipRow(AccentKey.entries.map { it.toAccent().label to (it == s.accent) }) { i ->
-                vm.update { it.copy(accent = AccentKey.entries[i]) }
-            }
+            InfoRow("Palm gesture mapping", "Short cover = Play/Pause", "Long cover (650 ms) = Next track. No double-cover action.")
         }
 
         SectionHeader("Coming in later phases")

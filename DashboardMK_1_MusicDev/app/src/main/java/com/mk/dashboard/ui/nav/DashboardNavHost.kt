@@ -68,10 +68,12 @@ fun DashboardNavHost() {
         val activity = context.findActivityOrNull()
         activity?.requestedOrientation = if (current == Tab.FUEL.route) {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        } else if (settings.orientation == "PORTRAIT") {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         } else {
-            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            when (settings.orientation) {
+                "PORTRAIT" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                "LANDSCAPE_RIGHT" -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+                else -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
         }
     }
     val tabRoutes = Tab.entries.map { it.route }
